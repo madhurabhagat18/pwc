@@ -1,0 +1,9 @@
+client_id,client_name,billing_month,io_id,mos_id,placement_id,placement_name,channel_platform,budget_planned_impressions,budget_planned_spend,approved_budget_cap,currency
+ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-101,MOS-2026-11-01,PL-88401,YouTube Bumper 6s - Awareness,DV360,"1,500,000","$18,000.00","$18,000.00",usd
+ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-101,MOS-2026-11-02,PL-88402,Display 300x250 - Retargeting,DV360,"800,000","$6,000.00","$6,000.00",USD
+ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-102,MOS-2026-11-03,PL-88403,Display 728x90 - Prospecting,DV360,"1,333,333","$12,000.00","$12,000.00",USD
+ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-102,MOS-2026-11-04,PL-88404,In-Stream Video 15s - Launch,CM360,"600,000","$9,000.00","$9,000.00",USD
+ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-103,MOS-2026-11-05,PL-88405,Native Feed - High Intent,DV360,"466,667","€4,200.00","€4,200.00",eur
+ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-103,MOS-2026-11-06,PL-88406,Display 160x600 - Brand Lift,CM360,"400,000","$2,400.00","$2,400.00",USD
+ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-104,MOS-2026-11-07,PL-88407,Video Pre-Roll 30s - Core,DV360,"937,500","$15,000.00","$15,000.00",USD
+ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-104,MOS-2026-11-08,PL-88408,Display 320x50 - Mobile Web,CM360,"750,000","$3,750.00","$3,750.00",USD

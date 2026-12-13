@@ -1,0 +1,4 @@
+client_id,billing_month,io_id,mos_id,placement_id,placement_name,actual_start_date,actual_end_date,actual_impressions,actual_clicks,cm360_reported_spend,currency
+ACCT-PWC-001,2026-11,IO-2026-102,MOS-2026-11-04,PL-88404,In-Stream Video 15s - Launch,01-Nov-2026,20-Nov-2026,"594,000","2,970","$8,910.00",USD
+ACCT-PWC-001,2026-11,IO-2026-103,MOS-2026-11-06,PL-88406,Display 160x600 - Brand Lift,2026-11-01,2026-11-18,"412,000","1,236","$2,472.00",USD
+ACCT-PWC-001,2026-11,IO-2026-104,MOS-2026-11-08,PL-88408,Display 320x50 - Mobile Web,2026-11-01,2026-11-30,"746,250","2,239","$3,731.25",USD

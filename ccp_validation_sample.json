@@ -1,0 +1,276 @@
+{
+  "summary": {
+    "total_rows": 42,
+    "clean": 35,
+    "overspend": 3,
+    "underspend": 0,
+    "mismatched_date": 1,
+    "unable_to_determine": 3
+  },
+  "rows": [
+    {
+      "placement_id": "PL-88401",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88402",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88403",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88404",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88405",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88406",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88407",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88408",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88409",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88410",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88411",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88412",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88413",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88414",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88415",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88416",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88417",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88418",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88419",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88420",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88421",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88422",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88423",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88424",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88425",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88426",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88427",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88428",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88429",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88430",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88431",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88432",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88433",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88434",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88435",
+      "category": "Clean",
+      "recommendation": "",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88436",
+      "category": "Overspend",
+      "recommendation": "Overspend under Rules_v1.0: actual delivery exceeds the approved_budget_cap/planned_spend tolerance of +2.0%. Review the exact proposed_changes and update the corresponding Prisma columns.",
+      "proposed_changes": {
+        "planned_spend": 12207.34,
+        "unit_rate": 10.1728
+      }
+    },
+    {
+      "placement_id": "PL-88437",
+      "category": "Mismatched Date",
+      "recommendation": "Mismatched Date: actual delivery dates fall outside the planned flight window. Review the proposed planned_start_date and planned_end_date updates.",
+      "proposed_changes": {
+        "planned_start_date": "2026-11-01",
+        "planned_end_date": "2026-12-05"
+      }
+    },
+    {
+      "placement_id": "PL-88438",
+      "category": "Overspend",
+      "recommendation": "Overspend under Rules_v1.0: actual delivery exceeds the approved_budget_cap/planned_spend tolerance of +2.0%. Review the exact proposed_changes and update the corresponding Prisma columns.",
+      "proposed_changes": {
+        "planned_spend": 6875.72,
+        "unit_rate": 9.1676
+      }
+    },
+    {
+      "placement_id": "PL-88439",
+      "category": "Overspend",
+      "recommendation": "Overspend under Rules_v1.0: actual delivery exceeds the approved_budget_cap/planned_spend tolerance of +2.0%. Review the exact proposed_changes and update the corresponding Prisma columns.",
+      "proposed_changes": {
+        "planned_spend": 9000.0,
+        "unit_rate": 15.0
+      }
+    },
+    {
+      "placement_id": "PL-88440",
+      "category": "Unable to Determine",
+      "recommendation": "Unable to determine delivery compliance: required actuals (actual_impressions, actual_clicks, actual_spend) are missing or incomplete under Rules_v1.0. Verify the source export and re-ingest the data.",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88441",
+      "category": "Unable to Determine",
+      "recommendation": "Unable to determine delivery compliance: required actuals (actual_impressions, actual_clicks, actual_spend) are missing or incomplete under Rules_v1.0. Verify the source export and re-ingest the data.",
+      "proposed_changes": {}
+    },
+    {
+      "placement_id": "PL-88442",
+      "category": "Unable to Determine",
+      "recommendation": "Unable to determine delivery compliance: required actuals (actual_impressions, actual_clicks, actual_spend) are missing or incomplete under Rules_v1.0. Verify the source export and re-ingest the data.",
+      "proposed_changes": {}
+    }
+  ]
+}
