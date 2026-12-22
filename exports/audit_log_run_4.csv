@@ -1,0 +1,10 @@
+id,timestamp,action,run_id,placement_id,actor,category,decision,changed_column,previous_value,new_value,change_status,comments,event_details
+28,2026-12-22T11:04:26.909679+00:00,RUN_IMPORTED,4,,TTT,,,,,,,,clean=3; mismatched_date=2; overspend=2; total_rows=8; unable_to_determine=1; underspend=0
+29,2026-12-22T11:04:47.490315+00:00,REVIEW_DECISION,4,PL-88402,TTT,Overspend,ACCEPTED,planned_impressions,900000,800000,Applied,,
+29,2026-12-22T11:04:47.490315+00:00,REVIEW_DECISION,4,PL-88402,TTT,Overspend,ACCEPTED,planned_spend,6750,6000,Applied,,
+30,2026-12-22T11:04:49.350125+00:00,REVIEW_DECISION,4,PL-88403,TTT,Mismatched Date,ACCEPTED,planned_end_date,2026-11-25,2026-11-28,Applied,,
+31,2026-12-22T11:04:50.684150+00:00,REVIEW_DECISION,4,PL-88405,TTT,Overspend,REJECTED,planned_impressions,500000,466667,Rejected,,
+31,2026-12-22T11:04:50.684150+00:00,REVIEW_DECISION,4,PL-88405,TTT,Overspend,REJECTED,planned_spend,4500,4200,Rejected,,
+32,2026-12-22T11:04:52.161335+00:00,REVIEW_DECISION,4,PL-88406,TTT,Mismatched Date,REJECTED,planned_end_date,2026-11-15,2026-11-18,Rejected,,
+33,2026-12-22T11:04:53.518750+00:00,REVIEW_DECISION,4,PL-88407,TTT,Unable to Determine,ACCEPTED,,,,,,
+34,2026-12-22T11:04:56.781212+00:00,FINAL_EXPORT,4,,TTT,,,,,,,,accepted_rows_applied=2; csv=C:\Users\mbhaga01\OneDrive - dentsu\Attachments\PwC\exports\final_prisma_run_4.csv; xlsx=C:\Users\mbhaga01\OneDrive - dentsu\Attachments\PwC\exports\final_prisma_run_4.xlsx

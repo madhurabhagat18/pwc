@@ -849,6 +849,7 @@ def export_reconciled(db_path: Path, run_id: int, baseline_path: Path,
 def _export_reconciled(conn, run_id: int, baseline_path: Path,
                        output_dir: Path, confirmed_by: str) -> tuple[Path, Path, Path]:
     baseline = load_baseline(baseline_path)
+    original_baseline = baseline.copy(deep=True)
 
     run = conn.execute("SELECT status FROM runs WHERE id = ?", (run_id,)).fetchone()
     if run is None:
@@ -925,9 +926,113 @@ def _export_reconciled(conn, run_id: int, baseline_path: Path,
         conn,
         params=(run_id,),
     )
+    decisions = {
+        normalize_id(placement_id): decision
+        for placement_id, decision in conn.execute(
+            "SELECT placement_id, decision FROM review_decisions WHERE run_id = ?",
+            (run_id,),
+        ).fetchall()
+    }
+    audit = format_audit_export(audit, original_baseline, final_prisma, decisions)
     audit.to_csv(audit_path, index=False)
     conn.commit()
     return csv_path, xlsx_path, audit_path
+
+
+def format_audit_export(audit: pd.DataFrame, original_baseline: pd.DataFrame,
+                        final_baseline: pd.DataFrame,
+                        decisions: dict[str, str]) -> pd.DataFrame:
+    columns = [
+        "id", "timestamp", "action", "run_id", "placement_id", "actor",
+        "category", "decision", "changed_column", "previous_value", "new_value",
+        "change_status", "comments", "event_details",
+    ]
+    baseline_ids = original_baseline["placement_id"].map(normalize_id)
+    final_ids = final_baseline["placement_id"].map(normalize_id)
+    formatted_rows = []
+
+    for audit_row in audit.to_dict(orient="records"):
+        details = json.loads(audit_row.pop("details") or "{}")
+        if not isinstance(details, dict):
+            raise ValueError("Audit details must be a JSON object")
+        placement_id = normalize_id(audit_row.get("placement_id"))
+        base_row = {
+            column: audit_row.get(column)
+            for column in columns[:6]
+        }
+        base_row.update({
+            "category": details.get("category"),
+            "decision": details.get("decision"),
+            "changed_column": None,
+            "previous_value": None,
+            "new_value": None,
+            "change_status": None,
+            "comments": details.get("comments"),
+            "event_details": "",
+        })
+
+        proposed_changes = details.get("proposed_changes", {})
+        if audit_row.get("action") == "REVIEW_DECISION":
+            if not isinstance(proposed_changes, dict):
+                raise ValueError("Audit proposed_changes must be an object")
+            for changed_column, new_value in proposed_changes.items():
+                previous_rows = original_baseline.loc[
+                    baseline_ids == placement_id, changed_column
+                ]
+                final_rows = final_baseline.loc[
+                    final_ids == placement_id, changed_column
+                ]
+                previous_value = previous_rows.iloc[0] if not previous_rows.empty else None
+                final_value = final_rows.iloc[0] if not final_rows.empty else None
+                effective_decision = decisions.get(placement_id)
+                is_applied = (
+                    effective_decision == "ACCEPTED"
+                    and _audit_values_equal(changed_column, new_value, final_value)
+                )
+                formatted_rows.append({
+                    **base_row,
+                    "changed_column": changed_column,
+                    "previous_value": previous_value,
+                    "new_value": new_value,
+                    "change_status": (
+                        "Applied" if is_applied
+                        else "Rejected" if effective_decision == "REJECTED"
+                        else "Not applied"
+                    ),
+                })
+            if not proposed_changes:
+                formatted_rows.append(base_row)
+        else:
+            base_row["event_details"] = "; ".join(
+                f"{key}={_audit_detail_text(value)}"
+                for key, value in details.items()
+            )
+            formatted_rows.append(base_row)
+
+    return pd.DataFrame(formatted_rows, columns=columns)
+
+
+def _audit_values_equal(column: str, proposed_value, final_value) -> bool:
+    if final_value is None or pd.isna(final_value):
+        return proposed_value is None or pd.isna(proposed_value)
+    if column in {"planned_start_date", "planned_end_date"}:
+        return normalize_date(proposed_value) == normalize_date(final_value)
+    if column in {"planned_spend", "unit_rate", "planned_impressions", "planned_clicks"}:
+        try:
+            return float(proposed_value) == float(final_value)
+        except (TypeError, ValueError):
+            return False
+    return str(proposed_value) == str(final_value)
+
+
+def _audit_detail_text(value) -> str:
+    if isinstance(value, dict):
+        return ", ".join(
+            f"{key}={_audit_detail_text(item)}" for key, item in value.items()
+        )
+    if isinstance(value, list):
+        return ", ".join(_audit_detail_text(item) for item in value)
+    return "" if value is None else str(value)
 
 
 def generate_sample_ccp(baseline: pd.DataFrame) -> dict:

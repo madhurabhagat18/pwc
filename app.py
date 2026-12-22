@@ -11,10 +11,12 @@ from reconciliation import (
     REVIEW_CATEGORIES,
     deduplicate_identical_ccp_rows,
     export_reconciled,
+    format_audit_export,
     ingest_run,
     init_db,
     load_baseline,
     normalize_baseline,
+    normalize_id,
     record_decision,
 )
 
@@ -39,6 +41,12 @@ source_definitions = [
     ("cm360", "CM360 actuals"),
     ("dv360", "DV360 actuals"),
 ]
+
+
+def clear_selected_run():
+    st.session_state.pop("selected_run_id", None)
+
+
 source_uploads = {}
 for row_start in range(0, len(source_definitions), 2):
     upload_columns = st.columns(2)
@@ -48,6 +56,7 @@ for row_start in range(0, len(source_definitions), 2):
                 f"{label} (CSV, XLSX, or XLS)",
                 type=["csv", "xlsx", "xls"],
                 key=f"{source_type}_upload",
+                on_change=clear_selected_run,
             )
 with st.expander("Or use an existing normalized master file"):
     baseline_path_text = st.text_input("Baseline file path", str(DEFAULT_BASELINE))
@@ -182,18 +191,18 @@ if st.button("Normalize and submit to CCP", type="primary"):
 
 with st.expander("Resume a running CCP job"):
     pending_job = st.session_state.get("ccp_pending_job", {})
-    resume_job_id = st.text_input(
+    resume_job_id_input = st.text_input(
         "CCP job ID (paste it here if a previous wait timed out)",
-        value=pending_job.get("job_id", ""),
-        key="resume_job_id",
+        key="resume_job_id_input",
     )
     if st.button("Resume polling", key="resume_ccp_job"):
         try:
-            if not resume_job_id.strip():
+            job_id = resume_job_id_input.strip() or pending_job.get("job_id", "")
+            if not job_id:
                 raise ValueError("Enter a CCP job ID")
             stored_path = pending_job.get("baseline_path")
             if (
-                pending_job.get("job_id") == resume_job_id.strip()
+                pending_job.get("job_id") == job_id
                 and stored_path
                 and Path(stored_path).is_file()
             ):
@@ -202,13 +211,13 @@ with st.expander("Resume a running CCP job"):
                 baseline_path = save_selected_baseline()
             baseline = load_baseline(baseline_path)
             remember_pending_job(
-                resume_job_id.strip(),
+                job_id,
                 pending_job.get("status_endpoint"),
                 baseline_path,
             )
-            with st.status(f"Resuming CCP job {resume_job_id.strip()}...", expanded=True) as status:
+            with st.status(f"Resuming CCP job {job_id}...", expanded=True) as status:
                 ccp_payload = CcpClient(CcpSettings.from_env()).wait_for_job(
-                    resume_job_id.strip(),
+                    job_id,
                     status_endpoint=pending_job.get("status_endpoint"),
                     progress=lambda message: status.update(label=message, state="running"),
                 )
@@ -251,6 +260,15 @@ runs = pd.read_sql_query(
        FROM runs ORDER BY id DESC""",
     conn,
 )
+selected_run_id = st.session_state.get("selected_run_id")
+if any(source_uploads.values()) and selected_run_id is None:
+    conn.close()
+    st.info(
+        "New source files are staged. Previous review results are hidden until "
+        "you submit these files to CCP."
+    )
+    st.stop()
+
 if runs.empty:
     conn.close()
     st.stop()
@@ -260,7 +278,6 @@ run_options = {
     for row in runs.itertuples()
 }
 option_labels = list(run_options)
-selected_run_id = st.session_state.get("selected_run_id")
 selected_index = next(
     (index for index, label in enumerate(option_labels) if run_options[label] == selected_run_id),
     0,
@@ -428,9 +445,37 @@ elif run_status == "CONFIRMED":
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 if path.suffix == ".xlsx" else "text/csv"
             )
+            data = path.read_bytes()
+            if name == f"audit_log_run_{run_id}.csv":
+                try:
+                    audit_events = pd.read_sql_query(
+                        """SELECT * FROM audit_log
+                           WHERE (run_id = ? OR run_id IS NULL)
+                             AND action != 'AUTO_CLEAN'
+                           ORDER BY id""",
+                        conn,
+                        params=(run_id,),
+                    )
+                    decisions = {
+                        normalize_id(placement_id): decision
+                        for placement_id, decision in conn.execute(
+                            "SELECT placement_id, decision FROM review_decisions WHERE run_id = ?",
+                            (run_id,),
+                        ).fetchall()
+                    }
+                    original_baseline = load_baseline(baseline_for_run)
+                    final_baseline = pd.read_csv(
+                        OUTPUT_DIR / f"final_prisma_run_{run_id}.csv"
+                    )
+                    data = format_audit_export(
+                        audit_events, original_baseline, final_baseline, decisions
+                    ).to_csv(index=False).encode("utf-8")
+                except (OSError, ValueError) as exc:
+                    st.error(f"Could not format audit log for download: {exc}")
+                    continue
             st.download_button(
                 f"Download {name}",
-                data=path.read_bytes(),
+                data=data,
                 file_name=path.name,
                 mime=mime,
                 key=f"confirmed_download_{run_id}_{name}",

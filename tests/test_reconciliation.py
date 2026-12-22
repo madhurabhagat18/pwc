@@ -11,6 +11,7 @@ from reconciliation import (
     REVIEW_CATEGORIES,
     deduplicate_identical_ccp_rows,
     export_reconciled,
+    format_audit_export,
     generate_sample_ccp,
     ingest_run,
     init_db,
@@ -36,6 +37,60 @@ class ReconciliationContractTests(unittest.TestCase):
 
     def load_sample(self):
         return json.loads(SAMPLE_CCP.read_text(encoding="utf-8"))
+
+    def test_audit_export_formats_field_changes_as_columns(self):
+        original = pd.DataFrame([{
+            "placement_id": "PL-1",
+            "planned_start_date": "2026-11-01",
+            "planned_end_date": "2026-11-30",
+        }])
+        final = original.copy()
+        final.loc[0, "planned_start_date"] = "2026-11-02"
+        final.loc[0, "planned_end_date"] = "2026-12-01"
+        audit = pd.DataFrame([
+            {
+                "id": 1,
+                "timestamp": "2026-12-01T00:00:00+00:00",
+                "action": "REVIEW_DECISION",
+                "run_id": 1,
+                "placement_id": "PL-1",
+                "actor": "Reviewer",
+                "details": json.dumps({
+                    "category": "Mismatched Date",
+                    "decision": "ACCEPTED",
+                    "proposed_changes": {
+                        "planned_start_date": "2026-11-02",
+                        "planned_end_date": "2026-12-01",
+                    },
+                    "comments": "Updated flight dates",
+                }),
+            },
+            {
+                "id": 2,
+                "timestamp": "2026-12-01T00:01:00+00:00",
+                "action": "RUN_IMPORTED",
+                "run_id": 1,
+                "placement_id": None,
+                "actor": "Reviewer",
+                "details": json.dumps({"total_rows": 1}),
+            },
+        ])
+
+        exported = format_audit_export(
+            audit, original, final, {"PL-1": "ACCEPTED"}
+        )
+        changes = exported[exported["changed_column"].notna()].set_index(
+            "changed_column"
+        )
+
+        self.assertNotIn("details", exported.columns)
+        self.assertEqual(changes.loc["planned_start_date", "previous_value"], "2026-11-01")
+        self.assertEqual(changes.loc["planned_start_date", "new_value"], "2026-11-02")
+        self.assertEqual(changes.loc["planned_start_date", "change_status"], "Applied")
+        self.assertEqual(changes.loc["planned_end_date", "previous_value"], "2026-11-30")
+        self.assertEqual(changes.loc["planned_end_date", "new_value"], "2026-12-01")
+        import_row = exported.loc[exported["action"] == "RUN_IMPORTED"].iloc[0]
+        self.assertEqual(import_row["event_details"], "total_rows=1")
 
     def write_source_files(self, planned, budget, dv360, cm360):
         paths = {}
