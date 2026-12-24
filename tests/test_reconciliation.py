@@ -8,16 +8,21 @@ from pathlib import Path
 import pandas as pd
 
 from reconciliation import (
+    BASELINE_COLUMNS,
     REVIEW_CATEGORIES,
     deduplicate_identical_ccp_rows,
     export_reconciled,
+    filter_discrepant_proposed_changes,
     format_audit_export,
     generate_sample_ccp,
     ingest_run,
     init_db,
     normalize_baseline,
     record_decision,
+    PRISMA_COLUMNS,
+    get_row_categories,
     validate_ccp,
+    value_comparison_status,
 )
 
 
@@ -91,6 +96,61 @@ class ReconciliationContractTests(unittest.TestCase):
         self.assertEqual(changes.loc["planned_end_date", "new_value"], "2026-12-01")
         import_row = exported.loc[exported["action"] == "RUN_IMPORTED"].iloc[0]
         self.assertEqual(import_row["event_details"], "total_rows=1")
+
+        rejected_details = json.loads(audit.loc[0, "details"])
+        rejected_details["decision"] = "REJECTED"
+        rejected_audit = audit.iloc[[0]].copy()
+        rejected_audit.loc[0, "details"] = json.dumps(rejected_details)
+        rejected_export = format_audit_export(
+            rejected_audit, original, original, {"PL-1": "REJECTED"}
+        )
+        self.assertEqual(rejected_export.loc[0, "decision"], "REJECTED")
+        self.assertEqual(rejected_export.loc[0, "change_status"], "Rejected")
+
+    def test_rejection_requires_a_reason(self):
+        with self.assertRaisesRegex(ValueError, "rejection reason"):
+            record_decision(
+                self.db_path, 1, "PL-1", "REJECTED", "Reviewer", "  \n "
+            )
+
+    def test_comparison_status_respects_numeric_tolerance_and_exact_dates(self):
+        self.assertEqual(value_comparison_status(100, 101.99), "Within tolerance level")
+        self.assertEqual(value_comparison_status(100, 102), "Within tolerance level")
+        self.assertEqual(value_comparison_status(100, 102.01), "Outside tolerance level")
+        self.assertEqual(value_comparison_status(0, 0), "Match")
+        self.assertEqual(value_comparison_status(0, 1), "Outside tolerance level")
+        self.assertEqual(
+            value_comparison_status("2026-11-01", "2026-11-01"), "Match"
+        )
+        self.assertEqual(
+            value_comparison_status("2026-11-01", "2026-11-02"), "Mismatch"
+        )
+        self.assertEqual(value_comparison_status(None, 1), "Missing data")
+
+    def test_proposed_changes_only_include_fields_with_discrepancies(self):
+        source_values = pd.Series({
+            "planned_spend": 10800,
+            "actual_spend": 10980,
+            "approved_budget_cap": 12000,
+            "planned_impressions": 1200000,
+            "actual_impressions": 1220000,
+            "planned_end_date": "2026-11-25",
+            "actual_end_date": "2026-11-28",
+        })
+        proposed_changes = {
+            "planned_end_date": "2026-11-28",
+            "planned_impressions": 1333333,
+            "planned_spend": 12000,
+        }
+
+        filtered = filter_discrepant_proposed_changes(
+            proposed_changes, source_values
+        )
+
+        self.assertEqual(filtered, {
+            "planned_end_date": "2026-11-28",
+            "planned_spend": 12000,
+        })
 
     def write_source_files(self, planned, budget, dv360, cm360):
         paths = {}
@@ -230,11 +290,14 @@ class ReconciliationContractTests(unittest.TestCase):
         sample = validate_ccp(self.load_sample())
         self.assertEqual(sample["summary"]["mismatched_date"], 1)
         self.assertEqual(sample["summary"]["overspend"], 3)
+        self.assertTrue(all("categories" in row for row in sample["rows"]))
 
         generated = validate_ccp(generate_sample_ccp(pd.read_csv(BASELINE)))
         self.assertEqual(generated["summary"]["mismatched_date"], 1)
+        self.assertTrue(all("categories" in row for row in generated["rows"]))
         mismatched = next(
-            row for row in generated["rows"] if row["category"] == "Mismatched Date"
+            row for row in generated["rows"]
+            if "Mismatched Date" in get_row_categories(row)
         )
         self.assertEqual(mismatched["placement_id"], "PL-88437")
         self.assertEqual(
@@ -242,17 +305,49 @@ class ReconciliationContractTests(unittest.TestCase):
             {"planned_start_date", "planned_end_date"},
         )
 
+    def test_validate_ccp_accepts_legacy_single_category_rows(self):
+        payload = {
+            "summary": {
+                "total_rows": 1,
+                "clean": 1,
+                "overspend": 0,
+                "underspend": 0,
+                "mismatched_date": 0,
+                "unable_to_determine": 0,
+            },
+            "rows": [{
+                "placement_id": "PL-1",
+                "category": "Clean",
+                "recommendation": "",
+                "proposed_changes": {},
+            }],
+        }
+        validated = validate_ccp(payload)
+        self.assertEqual(get_row_categories(validated["rows"][0]), ["Clean"])
+
+    def test_sample_and_local_generator_use_categories_array(self):
+        sample = validate_ccp(self.load_sample())
+        self.assertTrue(all("categories" in row for row in sample["rows"]))
+
+        baseline_row = {column: "" for column in BASELINE_COLUMNS}
+        baseline_row["placement_id"] = "PL-1"
+        generated = validate_ccp(
+            generate_sample_ccp(pd.DataFrame([baseline_row]))
+        )
+        self.assertEqual(generated["rows"][0]["categories"], ["Clean"])
+
     def test_single_date_proposal_is_valid_and_only_updates_that_date(self):
         payload = self.load_sample()
         mismatch = next(
-            row for row in payload["rows"] if row["category"] == "Mismatched Date"
+            row for row in payload["rows"]
+            if "Mismatched Date" in get_row_categories(row)
         )
         mismatch["proposed_changes"] = {"planned_end_date": "2026-12-05"}
         validate_ccp(payload)
 
         run_id = ingest_run(self.db_path, BASELINE, payload, "Reviewer")
         for row in payload["rows"]:
-            if row["category"] not in REVIEW_CATEGORIES:
+            if not set(get_row_categories(row)) & REVIEW_CATEGORIES:
                 continue
             decision = (
                 "ACCEPTED"
@@ -276,11 +371,84 @@ class ReconciliationContractTests(unittest.TestCase):
     def test_mismatched_date_requires_at_least_one_date_change(self):
         payload = self.load_sample()
         mismatch = next(
-            row for row in payload["rows"] if row["category"] == "Mismatched Date"
+            row for row in payload["rows"]
+            if "Mismatched Date" in get_row_categories(row)
         )
         mismatch["proposed_changes"] = {}
 
         with self.assertRaisesRegex(ValueError, "at least one planned flight date"):
+            validate_ccp(payload)
+
+    def test_multi_category_row_persists_and_applies_combined_changes(self):
+        payload = {
+            "summary": {
+                "total_rows": 1,
+                "clean": 0,
+                "overspend": 1,
+                "underspend": 0,
+                "mismatched_date": 1,
+                "unable_to_determine": 0,
+            },
+            "rows": [{
+                "placement_id": "PL-1",
+                "categories": ["Overspend", "Mismatched Date"],
+                "recommendation": "Correct the spend and flight end date.",
+                "proposed_changes": {
+                    "planned_end_date": "2026-12-05",
+                    "planned_spend": 125.5,
+                },
+            }],
+        }
+        validate_ccp(payload)
+
+        baseline = {column: "" for column in PRISMA_COLUMNS}
+        baseline.update({
+            "placement_id": "PL-1",
+            "planned_start_date": "2026-11-01",
+            "planned_end_date": "2026-11-30",
+            "planned_spend": 100.0,
+        })
+        baseline_path = self.root / "baseline.csv"
+        pd.DataFrame([baseline]).to_csv(baseline_path, index=False)
+        run_id = ingest_run(self.db_path, baseline_path, payload, "Reviewer")
+        conn = init_db(self.db_path)
+        stored_categories = conn.execute(
+            "SELECT categories_json FROM validation_rows WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()[0]
+        conn.close()
+        self.assertEqual(json.loads(stored_categories), ["Overspend", "Mismatched Date"])
+
+        record_decision(self.db_path, run_id, "PL-1", "ACCEPTED", "Reviewer")
+        csv_path, _, audit_path = export_reconciled(
+            self.db_path, run_id, baseline_path, self.root / "exports", "Reviewer"
+        )
+        final_row = pd.read_csv(csv_path).set_index("placement_id").loc["PL-1"]
+        self.assertEqual(final_row["planned_end_date"], "2026-12-05")
+        self.assertEqual(final_row["planned_spend"], 125.5)
+        decision_audit = pd.read_csv(audit_path).query(
+            "action == 'REVIEW_DECISION'"
+        ).iloc[0]
+        self.assertEqual(decision_audit["category"], "Overspend, Mismatched Date")
+
+    def test_clean_cannot_be_combined_with_other_categories(self):
+        payload = {
+            "summary": {
+                "total_rows": 1,
+                "clean": 0,
+                "overspend": 1,
+                "underspend": 0,
+                "mismatched_date": 0,
+                "unable_to_determine": 0,
+            },
+            "rows": [{
+                "placement_id": "PL-1",
+                "categories": ["Clean", "Overspend"],
+                "recommendation": "",
+                "proposed_changes": {},
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "Clean cannot be combined"):
             validate_ccp(payload)
 
     def test_missing_ccp_rows_are_imported_as_unable_to_determine_and_audited(self):
@@ -387,7 +555,7 @@ class ReconciliationContractTests(unittest.TestCase):
         run_id = ingest_run(self.db_path, baseline_path, payload, "Reviewer")
 
         for row in payload["rows"]:
-            if row["category"] not in REVIEW_CATEGORIES:
+            if not set(get_row_categories(row)) & REVIEW_CATEGORIES:
                 continue
             decision = "ACCEPTED" if row["placement_id"] == "PL-88436" else "REJECTED"
             record_decision(
@@ -427,7 +595,7 @@ class ReconciliationContractTests(unittest.TestCase):
             )
 
         for row in payload["rows"]:
-            if row["category"] not in REVIEW_CATEGORIES:
+            if not set(get_row_categories(row)) & REVIEW_CATEGORIES:
                 continue
             decision = (
                 "ACCEPTED"
@@ -539,6 +707,10 @@ class ReconciliationContractTests(unittest.TestCase):
             """SELECT decision FROM review_decisions
                WHERE run_id = 1 AND placement_id = 'PL-MISMATCH'"""
         ).fetchone()[0]
+        mismatch_categories = conn.execute(
+            """SELECT categories_json FROM validation_rows
+               WHERE run_id = 1 AND placement_id = 'PL-MISMATCH'"""
+        ).fetchone()[0]
         clean_decision = conn.execute(
             """SELECT decision FROM review_decisions
                WHERE run_id = 1 AND placement_id = 'PL-CLEAN'"""
@@ -559,6 +731,7 @@ class ReconciliationContractTests(unittest.TestCase):
         self.assertIn("mismatched_date_count", run_columns)
         self.assertEqual(clean_decision, "AUTO_CLEAN")
         self.assertEqual(mismatch_decision, "PENDING")
+        self.assertEqual(json.loads(mismatch_categories), ["Mismatched Date"])
         self.assertEqual(clean_audit_count, 1)
         self.assertIn("Mismatched Date", validation_schema)
         self.assertIn("AUTO_CLEAN", decision_schema)

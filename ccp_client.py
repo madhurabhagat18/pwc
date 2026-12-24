@@ -22,6 +22,16 @@ class CcpJobTimeout(CcpApiError):
         )
 
 
+class CcpJobFailed(CcpApiError):
+    def __init__(self, job_id, status, detail=""):
+        self.job_id = str(job_id)
+        self.status = status
+        message = f"CCP job ended with status {status} (job {self.job_id})"
+        if detail:
+            message = f"{message}: {detail}"
+        super().__init__(message)
+
+
 @dataclass(frozen=True)
 class CcpSettings:
     jobs_url: str
@@ -274,6 +284,37 @@ class CcpClient:
                     return normalized
         return ""
 
+    @staticmethod
+    def _failure_detail(payload):
+        detail_keys = {
+            "error", "errors", "message", "reason", "detail", "description",
+            "failurereason", "failuremessage", "errormessage",
+            "errordescription", "exception", "exceptionmessage", "statusmessage",
+        }
+        details = []
+
+        def visit(value, depth=0):
+            if depth > 8 or len(details) >= 10:
+                return
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    normalized_key = str(key).casefold().replace("_", "")
+                    if normalized_key in detail_keys:
+                        if isinstance(item, (dict, list)):
+                            visit(item, depth + 1)
+                        elif isinstance(item, (str, int, float)) and not isinstance(item, bool):
+                            text = " ".join(str(item).split())
+                            if text and text not in details:
+                                details.append(text)
+                    elif isinstance(item, (dict, list)):
+                        visit(item, depth + 1)
+            elif isinstance(value, list):
+                for item in value[:10]:
+                    visit(item, depth + 1)
+
+        visit(payload)
+        return "; ".join(details)[:500]
+
     def _poll_for_job(self, job_id, status_endpoint, progress, headers, auth):
         deadline = time.monotonic() + self.settings.timeout
         while True:
@@ -284,7 +325,11 @@ class CcpClient:
             )
             normalized_status = self._overall_status(status_response)
             if normalized_status in self.FAILURE_STATES:
-                raise CcpApiError(f"CCP job ended with status {normalized_status}")
+                raise CcpJobFailed(
+                    job_id,
+                    normalized_status,
+                    self._failure_detail(status_response),
+                )
             result = self._extract_result(status_response)
             if result is not None and (
                 normalized_status in self.SUCCESS_STATES or not normalized_status

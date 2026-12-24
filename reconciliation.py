@@ -32,6 +32,15 @@ PRISMA_COLUMNS = [
     "planned_clicks", "planned_spend", "currency", "rate_type", "unit_rate",
 ]
 REVIEW_CATEGORIES = {"Overspend", "Underspend", "Mismatched Date", "Unable to Determine"}
+VARIANCE_TOLERANCE = 0.02
+
+
+def get_row_categories(row):
+    categories = row.get("categories")
+    if categories is None:
+        category = row.get("category")
+        return [category] if category is not None else []
+    return categories
 
 
 def clean_text(value):
@@ -105,6 +114,67 @@ def normalize_date(value):
         return pd.to_datetime(text, format=date_format, errors="coerce")
     parsed = pd.to_datetime(text, errors="coerce", dayfirst=True)
     return parsed
+
+
+def value_comparison_status(planned_value, actual_value) -> str:
+    if pd.isna(planned_value) or pd.isna(actual_value):
+        return "Missing data"
+
+    planned_number = normalize_number(planned_value)
+    actual_number = normalize_number(actual_value)
+    if planned_number is not None and actual_number is not None:
+        if planned_number == actual_number:
+            return "Match"
+        if planned_number == 0:
+            return "Outside tolerance level"
+        variance = abs(actual_number - planned_number) / abs(planned_number)
+        return (
+            "Within tolerance level"
+            if variance <= VARIANCE_TOLERANCE
+            else "Outside tolerance level"
+        )
+
+    planned_date = normalize_date(planned_value)
+    actual_date = normalize_date(actual_value)
+    if not pd.isna(planned_date) and not pd.isna(actual_date):
+        return "Match" if planned_date == actual_date else "Mismatch"
+    return "Match" if str(planned_value).strip() == str(actual_value).strip() else "Mismatch"
+
+
+PROPOSED_CHANGE_COMPARISONS = {
+    "planned_start_date": (("planned_start_date", "actual_start_date"),),
+    "planned_end_date": (("planned_end_date", "actual_end_date"),),
+    "planned_impressions": (("planned_impressions", "actual_impressions"),),
+    "planned_clicks": (("planned_clicks", "actual_clicks"),),
+    "planned_spend": (
+        ("planned_spend", "actual_spend"),
+        ("approved_budget_cap", "actual_spend"),
+    ),
+    "unit_rate": (
+        ("planned_spend", "actual_spend"),
+        ("approved_budget_cap", "actual_spend"),
+        ("planned_impressions", "actual_impressions"),
+    ),
+}
+
+
+def filter_discrepant_proposed_changes(proposed_changes, source_values):
+    if source_values is None:
+        return {}
+    discrepant_statuses = {"Mismatch", "Outside tolerance level"}
+    filtered_changes = {}
+    for column, value in proposed_changes.items():
+        comparisons = PROPOSED_CHANGE_COMPARISONS.get(column, ())
+        if any(
+            planned_column in source_values.index
+            and actual_column in source_values.index
+            and value_comparison_status(
+                source_values[planned_column], source_values[actual_column]
+            ) in discrepant_statuses
+            for planned_column, actual_column in comparisons
+        ):
+            filtered_changes[column] = value
+    return filtered_changes
 
 
 def normalize_column_numbers(df, columns):
@@ -449,37 +519,55 @@ def validate_ccp(payload):
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("Every CCP row must be an object")
-        required_row = {"placement_id", "category", "recommendation", "proposed_changes"}
+        required_row = {"placement_id", "recommendation", "proposed_changes"}
         if not required_row.issubset(row):
             raise ValueError(f"CCP row is missing required fields: {row}")
-        if set(row) - {"placement_id", "category", "recommendation", "proposed_changes"}:
+        category_fields = {"category", "categories"} & set(row)
+        if len(category_fields) != 1:
+            raise ValueError(f"CCP row must contain category or categories: {row}")
+        allowed_row_fields = required_row | category_fields
+        if set(row) - allowed_row_fields:
             raise ValueError(f"Unknown row field in CCP output: {row}")
         placement_id = normalize_id(row.get("placement_id"))
-        category = row.get("category")
+        categories = get_row_categories(row)
         if placement_id is None or not isinstance(placement_id, str):
             raise ValueError("Every CCP row needs a placement_id")
         if placement_id in seen:
             raise ValueError(f"Duplicate CCP placement_id: {placement_id}")
         seen.add(placement_id)
-        if category not in CATEGORIES:
-            raise ValueError(f"Invalid category for {placement_id}: {category}")
+        if (
+            not isinstance(categories, list)
+            or not categories
+            or any(not isinstance(category, str) or category not in CATEGORIES for category in categories)
+        ):
+            raise ValueError(f"Invalid categories for {placement_id}: {categories}")
+        if len(categories) != len(set(categories)):
+            raise ValueError(f"Categories must be unique for {placement_id}")
+        if "Clean" in categories and categories != ["Clean"]:
+            raise ValueError(f"Clean cannot be combined with other categories for {placement_id}")
         if not isinstance(row.get("recommendation"), str):
             raise ValueError(f"recommendation must be text for {placement_id}")
         changes = row.get("proposed_changes")
         if not isinstance(changes, dict):
             raise ValueError(f"proposed_changes must be an object for {placement_id}")
         date_change_fields = {"planned_start_date", "planned_end_date"}
-        if category == "Mismatched Date" and (
-            not changes or not set(changes).issubset(date_change_fields)
-        ):
+        if "Mismatched Date" in categories and not set(changes) & date_change_fields:
             raise ValueError(
                 f"Mismatched Date rows must propose at least one planned flight date for {placement_id}"
             )
         unknown = set(changes) - ALLOWED_PROPOSED_CHANGES
         if unknown:
             raise ValueError(f"Unknown proposed change fields for {placement_id}: {sorted(unknown)}")
-        if category in {"Clean", "Unable to Determine"} and changes:
-            raise ValueError(f"{category} rows cannot contain proposed changes: {placement_id}")
+        if "Mismatched Date" not in categories and set(changes) & date_change_fields:
+            raise ValueError(
+                f"Date changes require the Mismatched Date category for {placement_id}"
+            )
+        if categories == ["Clean"] and changes:
+            raise ValueError(f"Clean rows cannot contain proposed changes: {placement_id}")
+        if categories == ["Unable to Determine"] and changes:
+            raise ValueError(
+                f"Unable to Determine rows cannot contain proposed changes: {placement_id}"
+            )
         for column, value in changes.items():
             if column in {"planned_start_date", "planned_end_date"}:
                 if not isinstance(value, str) or pd.isna(normalize_date(value)):
@@ -496,12 +584,10 @@ def validate_ccp(payload):
         "Mismatched Date": "mismatched_date",
         "Unable to Determine": "unable_to_determine",
     }
-    if sum(summary[key] for key in count_keys.values()) != summary["total_rows"]:
-        raise ValueError("Summary category counts do not equal total_rows")
     if len(rows) != summary["total_rows"]:
         raise ValueError("Summary total_rows does not equal the rows array length")
     actual_counts = {
-        key: sum(row["category"] == category for row in rows)
+        key: sum(category in get_row_categories(row) for row in rows)
         for category, key in count_keys.items()
     }
     if any(summary[key] != count for key, count in actual_counts.items()):
@@ -530,6 +616,7 @@ def init_db(db_path: Path):
             )),
             recommendation TEXT NOT NULL,
             proposed_changes_json TEXT NOT NULL,
+            categories_json TEXT NOT NULL DEFAULT '[]',
             FOREIGN KEY(run_id) REFERENCES runs(id),
             UNIQUE(run_id, placement_id)
         );
@@ -578,6 +665,7 @@ def init_db(db_path: Path):
                     )),
                     recommendation TEXT NOT NULL,
                     proposed_changes_json TEXT NOT NULL,
+                    categories_json TEXT NOT NULL DEFAULT '[]',
                     FOREIGN KEY(run_id) REFERENCES runs(id),
                     UNIQUE(run_id, placement_id)
                 )
@@ -594,6 +682,23 @@ def init_db(db_path: Path):
         except Exception:
             conn.rollback()
             raise
+
+    validation_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(validation_rows)")
+    }
+    if "categories_json" not in validation_columns:
+        conn.execute(
+            "ALTER TABLE validation_rows ADD COLUMN categories_json TEXT NOT NULL DEFAULT '[]'"
+        )
+    legacy_rows = conn.execute(
+        "SELECT id, category FROM validation_rows WHERE categories_json = '[]'"
+    ).fetchall()
+    for row_id, category in legacy_rows:
+        conn.execute(
+            "UPDATE validation_rows SET categories_json = ? WHERE id = ?",
+            (json.dumps([category]), row_id),
+        )
+    conn.commit()
 
     decision_schema = conn.execute(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'review_decisions'"
@@ -630,22 +735,23 @@ def init_db(db_path: Path):
             raise
 
     missing_decisions = conn.execute("""
-        SELECT vr.run_id, vr.placement_id, vr.category, r.run_timestamp
+        SELECT vr.run_id, vr.placement_id, vr.category, vr.categories_json, r.run_timestamp
         FROM validation_rows vr
         JOIN runs r ON r.id = vr.run_id
         LEFT JOIN review_decisions rd
           ON rd.run_id = vr.run_id AND rd.placement_id = vr.placement_id
         WHERE rd.id IS NULL
     """).fetchall()
-    for run_id, placement_id, category, run_timestamp in missing_decisions:
-        if category == "Clean":
+    for run_id, placement_id, category, categories_json, run_timestamp in missing_decisions:
+        categories = json.loads(categories_json) or [category]
+        if categories == ["Clean"]:
             conn.execute(
                 """INSERT INTO review_decisions
                    (run_id, placement_id, decision, reviewer_name, decided_at)
                    VALUES (?, ?, 'AUTO_CLEAN', 'system', ?)""",
                 (run_id, placement_id, run_timestamp),
             )
-        elif category in REVIEW_CATEGORIES:
+        elif set(categories) & REVIEW_CATEGORIES:
             conn.execute(
                 """INSERT INTO review_decisions (run_id, placement_id, decision)
                    VALUES (?, ?, 'PENDING')""",
@@ -697,7 +803,7 @@ def ingest_run(
         missing_rows = [
             {
                 "placement_id": placement_id,
-                "category": "Unable to Determine",
+                "categories": ["Unable to Determine"],
                 "recommendation": (
                     "CCP returned no validation row for this placement. "
                     "Verify the source data and review manually."
@@ -729,12 +835,18 @@ def ingest_run(
     for row in payload["rows"]:
         conn.execute(
             """INSERT INTO validation_rows
-               (run_id, placement_id, category, recommendation, proposed_changes_json)
-               VALUES (?, ?, ?, ?, ?)""",
-            (run_id, normalize_id(row["placement_id"]), row["category"],
-             row.get("recommendation", ""), json.dumps(row.get("proposed_changes", {}), sort_keys=True)),
+               (run_id, placement_id, category, recommendation, proposed_changes_json, categories_json)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                run_id,
+                normalize_id(row["placement_id"]),
+                get_row_categories(row)[0],
+                row.get("recommendation", ""),
+                json.dumps(row.get("proposed_changes", {}), sort_keys=True),
+                json.dumps(get_row_categories(row)),
+            ),
         )
-        if row["category"] == "Clean":
+        if get_row_categories(row) == ["Clean"]:
             conn.execute(
                 """INSERT INTO review_decisions
                    (run_id, placement_id, decision, reviewer_name, decided_at)
@@ -747,7 +859,10 @@ def ingest_run(
                    VALUES (?, 'AUTO_CLEAN', ?, ?, 'system', ?)""",
                 (
                     now, run_id, normalize_id(row["placement_id"]),
-                    json.dumps({"category": "Clean", "decision": "AUTO_CLEAN"}, sort_keys=True),
+                    json.dumps({
+                        "category": "Clean", "categories": ["Clean"],
+                        "decision": "AUTO_CLEAN",
+                    }, sort_keys=True),
                 ),
             )
         else:
@@ -793,6 +908,8 @@ def record_decision(db_path: Path, run_id: int, placement_id: str, decision: str
         raise ValueError("Decision must be ACCEPTED or REJECTED")
     if not reviewer_name.strip():
         raise ValueError("Reviewer name is required")
+    if decision == "REJECTED" and not comments.strip():
+        raise ValueError("A rejection reason is required")
     conn = init_db(db_path)
     run = conn.execute("SELECT status FROM runs WHERE id = ?", (run_id,)).fetchone()
     if run is None:
@@ -802,16 +919,17 @@ def record_decision(db_path: Path, run_id: int, placement_id: str, decision: str
         conn.close()
         raise ValueError(f"Run {run_id} is already confirmed and cannot be changed")
     row = conn.execute(
-        """SELECT category, proposed_changes_json FROM validation_rows
+        """SELECT categories_json, proposed_changes_json FROM validation_rows
            WHERE run_id = ? AND placement_id = ?""",
         (run_id, normalize_id(placement_id)),
     ).fetchone()
     if row is None:
         conn.close()
         raise ValueError(f"Placement {normalize_id(placement_id)} is not in run {run_id}")
-    if row[0] not in REVIEW_CATEGORIES:
+    categories = json.loads(row[0])
+    if not set(categories) & REVIEW_CATEGORIES:
         conn.close()
-        raise ValueError("Only Overspend, Underspend, and Unable to Determine rows can be reviewed")
+        raise ValueError("Only exception rows can be reviewed")
     now = pd.Timestamp.now(tz="UTC").isoformat()
     conn.execute(
         """INSERT INTO review_decisions(run_id, placement_id, decision, reviewer_name, comments, decided_at)
@@ -827,7 +945,8 @@ def record_decision(db_path: Path, run_id: int, placement_id: str, decision: str
         "INSERT INTO audit_log(timestamp, action, run_id, placement_id, actor, details) VALUES (?, ?, ?, ?, ?, ?)",
         (now, "REVIEW_DECISION", run_id, normalize_id(placement_id), reviewer_name,
          json.dumps({
-             "category": row[0],
+             "category": ", ".join(categories),
+             "categories": categories,
              "decision": decision,
              "proposed_changes": json.loads(row[1]),
              "comments": comments,
@@ -858,9 +977,7 @@ def _export_reconciled(conn, run_id: int, baseline_path: Path,
         """SELECT COUNT(*) FROM validation_rows vr
            LEFT JOIN review_decisions rd
          ON rd.run_id = vr.run_id AND rd.placement_id = vr.placement_id
-           WHERE vr.run_id = ? AND vr.category IN (
-               'Overspend', 'Underspend', 'Mismatched Date', 'Unable to Determine'
-           )
+           WHERE vr.run_id = ?
            AND (rd.id IS NULL OR rd.decision = 'PENDING')""",
         (run_id,),
     ).fetchone()[0]
@@ -871,10 +988,7 @@ def _export_reconciled(conn, run_id: int, baseline_path: Path,
            FROM validation_rows vr
            JOIN review_decisions rd
              ON rd.run_id = vr.run_id AND rd.placement_id = vr.placement_id
-           WHERE vr.run_id = ? AND rd.decision = 'ACCEPTED'
-         AND vr.category IN (
-            'Overspend', 'Underspend', 'Mismatched Date', 'Unable to Determine'
-         )""",
+           WHERE vr.run_id = ? AND rd.decision = 'ACCEPTED'""",
         (run_id,),
     ).fetchall()
 
@@ -986,19 +1100,22 @@ def format_audit_export(audit: pd.DataFrame, original_baseline: pd.DataFrame,
                 final_value = final_rows.iloc[0] if not final_rows.empty else None
                 effective_decision = decisions.get(placement_id)
                 is_applied = (
-                    effective_decision == "ACCEPTED"
+                    details.get("decision") == "ACCEPTED"
+                    and effective_decision == "ACCEPTED"
                     and _audit_values_equal(changed_column, new_value, final_value)
                 )
+                if details.get("decision") == "REJECTED":
+                    change_status = "Rejected"
+                elif is_applied:
+                    change_status = "Applied"
+                else:
+                    change_status = "Not applied"
                 formatted_rows.append({
                     **base_row,
                     "changed_column": changed_column,
                     "previous_value": previous_value,
                     "new_value": new_value,
-                    "change_status": (
-                        "Applied" if is_applied
-                        else "Rejected" if effective_decision == "REJECTED"
-                        else "Not applied"
-                    ),
+                    "change_status": change_status,
                 })
             if not proposed_changes:
                 formatted_rows.append(base_row)
@@ -1065,7 +1182,7 @@ def generate_sample_ccp(baseline: pd.DataFrame) -> dict:
                 "(actual_impressions, actual_clicks, actual_spend) under Rules_v1.0. "
                 "Verify the source export and re-ingest missing/incomplete actuals."
             )
-        elif variance is not None and variance > 0.02:
+        elif variance is not None and variance > VARIANCE_TOLERANCE:
             category = "Overspend"
             recommendation = (
                 "Overspend: actual_spend exceeds approved_budget_cap/planned_spend by more than "
@@ -1087,7 +1204,7 @@ def generate_sample_ccp(baseline: pd.DataFrame) -> dict:
                 changes["planned_start_date"] = actual_start.strftime("%Y-%m-%d")
             if not pd.isna(actual_end):
                 changes["planned_end_date"] = actual_end.strftime("%Y-%m-%d")
-        elif variance is not None and variance < -0.02:
+        elif variance is not None and variance < -VARIANCE_TOLERANCE:
             category = "Underspend"
             recommendation = (
                 "Underspend: actual_spend is more than 2.0% below approved_budget_cap/planned_spend. "
@@ -1143,7 +1260,7 @@ def generate_sample_ccp(baseline: pd.DataFrame) -> dict:
                 if reference is None:
                     reference = normalize_number(baseline_row["planned_spend"])
                 if actual_spend is not None and reference is not None:
-                    if (actual_spend - reference) / reference > 0.02:
+                    if (actual_spend - reference) / reference > VARIANCE_TOLERANCE:
                         changes["planned_spend"] = round(float(actual_spend), 2)
                         planned_impressions = normalize_number(
                             baseline_row["planned_impressions"]
@@ -1174,8 +1291,10 @@ def generate_sample_ccp(baseline: pd.DataFrame) -> dict:
         "Mismatched Date": "mismatched_date",
         "Unable to Determine": "unable_to_determine",
     }
+    for row in rows:
+        row["categories"] = [row.pop("category")]
     counts = {
-        key: sum(row["category"] == category for row in rows)
+        key: sum(category in row["categories"] for row in rows)
         for category, key in count_keys.items()
     }
     summary = {"total_rows": len(rows), **counts}

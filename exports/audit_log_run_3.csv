@@ -1,8 +1,0 @@
-id,timestamp,action,run_id,placement_id,actor,details
-18,2026-12-22T09:04:02.291505+00:00,RUN_IMPORTED,3,,MMM,"{""clean"": 3, ""mismatched_date"": 2, ""overspend"": 2, ""total_rows"": 8, ""unable_to_determine"": 1, ""underspend"": 0}"
-19,2026-12-22T09:05:35.988633+00:00,REVIEW_DECISION,3,PL-88402,MMM,"{""category"": ""Overspend"", ""comments"": """", ""decision"": ""ACCEPTED"", ""proposed_changes"": {""planned_impressions"": 800000, ""planned_spend"": 6000}}"
-20,2026-12-22T09:05:41.207702+00:00,REVIEW_DECISION,3,PL-88403,MMM,"{""category"": ""Mismatched Date"", ""comments"": """", ""decision"": ""REJECTED"", ""proposed_changes"": {""planned_end_date"": ""2026-11-28""}}"
-21,2026-12-22T09:05:44.773532+00:00,REVIEW_DECISION,3,PL-88405,MMM,"{""category"": ""Overspend"", ""comments"": """", ""decision"": ""ACCEPTED"", ""proposed_changes"": {""planned_impressions"": 466667, ""planned_spend"": 4200}}"
-22,2026-12-22T09:05:47.517970+00:00,REVIEW_DECISION,3,PL-88406,MMM,"{""category"": ""Mismatched Date"", ""comments"": """", ""decision"": ""ACCEPTED"", ""proposed_changes"": {""planned_end_date"": ""2026-11-18""}}"
-23,2026-12-22T09:05:49.378810+00:00,REVIEW_DECISION,3,PL-88407,MMM,"{""category"": ""Unable to Determine"", ""comments"": """", ""decision"": ""REJECTED"", ""proposed_changes"": {}}"
-24,2026-12-22T09:06:43.352978+00:00,FINAL_EXPORT,3,,MMM,"{""accepted_rows_applied"": 3, ""csv"": ""C:\\Users\\mbhaga01\\OneDrive - dentsu\\Attachments\\PwC\\exports\\final_prisma_run_3.csv"", ""xlsx"": ""C:\\Users\\mbhaga01\\OneDrive - dentsu\\Attachments\\PwC\\exports\\final_prisma_run_3.xlsx""}"

@@ -6,11 +6,18 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from ccp_client import CcpApiError, CcpClient, CcpJobTimeout, CcpSettings
+from ccp_client import (
+    CcpApiError,
+    CcpClient,
+    CcpJobFailed,
+    CcpJobTimeout,
+    CcpSettings,
+)
 from reconciliation import (
     REVIEW_CATEGORIES,
     deduplicate_identical_ccp_rows,
     export_reconciled,
+    filter_discrepant_proposed_changes,
     format_audit_export,
     ingest_run,
     init_db,
@@ -25,6 +32,15 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_DB = ROOT / "reconciliation.db"
 DEFAULT_BASELINE = ROOT / "merged_normalized.csv"
 OUTPUT_DIR = ROOT / "exports"
+
+
+def display_review_value(value):
+    if pd.isna(value):
+        return "Missing"
+    if isinstance(value, pd.Timestamp):
+        return value.strftime("%Y-%m-%d")
+    return str(value)
+
 
 st.set_page_config(page_title="PwC: Billing & Reconciliation", layout="wide")
 st.title("PwC: Billing & Reconciliation")
@@ -184,6 +200,14 @@ if st.button("Normalize and submit to CCP", type="primary"):
             f"CCP job {exc.job_id} is still processing. The file was already submitted; "
             "use **Resume polling** to continue, and do not submit the file again."
         )
+    except CcpJobFailed as exc:
+        st.session_state.pop("ccp_pending_job", None)
+        if status is not None:
+            status.update(label=f"CCP job {exc.job_id} failed", state="error")
+        st.error(
+            f"{exc}. This job is terminal and cannot be resumed. Correct the reported "
+            "CCP issue, then submit the file again."
+        )
     except (CcpApiError, ValueError, OSError) as exc:
         if status is not None:
             status.update(label="Could not prepare or submit the normalized master", state="error")
@@ -250,6 +274,12 @@ with st.expander("Resume a running CCP job"):
                 f"CCP job {exc.job_id} is still processing. Click **Resume polling** "
                 "again later; do not submit the file again."
             )
+        except CcpJobFailed as exc:
+            st.session_state.pop("ccp_pending_job", None)
+            st.error(
+                f"{exc}. This job is terminal and cannot be resumed. Correct the "
+                "reported CCP issue, then submit the file again."
+            )
         except (CcpApiError, ValueError, OSError) as exc:
             st.error(f"Could not resume CCP job: {exc}")
 
@@ -287,6 +317,11 @@ run_id = run_options[selected_label]
 run_record = runs.loc[runs["id"] == run_id].iloc[0]
 run_status = run_record["status"]
 baseline_for_run = Path(run_record["source_baseline"])
+try:
+    baseline_values = load_baseline(baseline_for_run)
+except (OSError, ValueError) as exc:
+    baseline_values = pd.DataFrame()
+    st.warning(f"Could not load source values for comparison: {exc}")
 
 try:
     summary = json.loads(run_record["summary_json"])
@@ -308,7 +343,7 @@ for column, (label, key) in zip(metrics, [
 
 rows = pd.read_sql_query(
     """
-    SELECT vr.placement_id, vr.category, vr.recommendation, vr.proposed_changes_json,
+    SELECT vr.placement_id, vr.categories_json, vr.recommendation, vr.proposed_changes_json,
            COALESCE(rd.decision, 'PENDING') AS decision,
            rd.reviewer_name AS reviewed_by, rd.comments, rd.decided_at AS reviewed_at
     FROM validation_rows vr
@@ -320,44 +355,42 @@ rows = pd.read_sql_query(
     conn,
     params=(run_id,),
 )
+rows["categories"] = rows["categories_json"].map(json.loads)
 st.header("2. Review exceptions")
 category_filter = st.selectbox(
     "Filter by category",
     ["All exceptions", *sorted(REVIEW_CATEGORIES)],
 )
-all_exceptions = rows[rows["category"].isin(REVIEW_CATEGORIES)].copy()
+all_exceptions = rows[
+    rows["categories"].map(lambda categories: bool(set(categories) & REVIEW_CATEGORIES))
+].copy()
 filtered_rows = (
     all_exceptions if category_filter == "All exceptions"
-    else all_exceptions[all_exceptions["category"] == category_filter]
+    else all_exceptions[
+        all_exceptions["categories"].map(lambda categories: category_filter in categories)
+    ]
 )
 pending_count = int((all_exceptions["decision"] == "PENDING").sum())
 
 if filtered_rows.empty:
     st.info("There are no exception rows in this category.")
 else:
-    placement_col, category_col, recommendation_col, changes_col, decision_col, accept_col, reject_col = st.columns(
-        [1.1, 1.3, 4.0, 2.0, 1.3, 1.0, 1.0]
+    placement_col, category_col, decision_col, accept_col, reject_col = st.columns(
+        [1.8, 2.0, 1.4, 1.0, 1.0]
     )
     placement_col.markdown("**Placement**")
     category_col.markdown("**Category**")
-    recommendation_col.markdown("**CCP recommendation**")
-    changes_col.markdown("**Prisma changes**")
     decision_col.markdown("**Decision**")
     accept_col.markdown("**Accept**")
     reject_col.markdown("**Reject**")
 
     for row in filtered_rows.itertuples(index=False):
         proposed_changes = json.loads(row.proposed_changes_json)
-        placement_cell, category_cell, recommendation_cell, changes_cell, decision_cell, accept_cell, reject_cell = st.columns(
-            [1.1, 1.3, 4.0, 2.0, 1.3, 1.0, 1.0]
+        placement_cell, category_cell, decision_cell, accept_cell, reject_cell = st.columns(
+            [1.8, 2.0, 1.4, 1.0, 1.0]
         )
         placement_cell.write(row.placement_id)
-        category_cell.write(row.category)
-        recommendation_cell.write(row.recommendation or "No recommendation supplied by CCP.")
-        if proposed_changes:
-            changes_cell.json(proposed_changes, expanded=True)
-        else:
-            changes_cell.write("No field changes")
+        category_cell.write(", ".join(row.categories))
         decision_cell.write(row.decision)
 
         if row.decision in {"ACCEPTED", "REJECTED", "AUTO_CLEAN"}:
@@ -365,12 +398,54 @@ else:
                 f"{row.decision} by {row.reviewed_by or 'system'}"
                 + (f" at {row.reviewed_at}" if pd.notna(row.reviewed_at) else "")
             )
-        if run_status == "OPEN" and row.category in REVIEW_CATEGORIES:
+        if run_status == "OPEN" and set(row.categories) & REVIEW_CATEGORIES:
+            with st.expander(
+                f"Value discrepancies and corrective approach for {row.placement_id}",
+                expanded=False,
+            ):
+                st.markdown("**Suggested corrective approach from CCP**")
+                st.write(row.recommendation or "CCP did not provide a corrective approach.")
+
+                matching_baseline = baseline_values[
+                    baseline_values["placement_id"].map(normalize_id)
+                    == normalize_id(row.placement_id)
+                ] if "placement_id" in baseline_values else pd.DataFrame()
+                source_row = None
+
+                if matching_baseline.empty:
+                    st.warning(f"No source values found for {row.placement_id}.")
+                else:
+                    source_row = matching_baseline.iloc[0]
+                discrepant_changes = filter_discrepant_proposed_changes(
+                    proposed_changes, source_row
+                )
+                if proposed_changes and discrepant_changes and source_row is not None:
+                    proposed_rows = []
+                    for column, value in discrepant_changes.items():
+                        proposed_rows.append({
+                            "Prisma column": column,
+                            "Current value": display_review_value(source_row[column]),
+                            "Value after acceptance": display_review_value(value),
+                        })
+                    st.dataframe(
+                        pd.DataFrame(proposed_rows),
+                        hide_index=True,
+                        use_container_width=True,
+                    )
+                elif proposed_changes and source_row is not None:
+                    st.info("No proposed Prisma fields have a mismatch or value outside tolerance.")
+                elif not proposed_changes:
+                    st.info("CCP did not propose any Prisma field changes.")
+
             with st.expander(f"Review notes for {row.placement_id}", expanded=False):
                 existing_comments = row.comments if pd.notna(row.comments) else ""
                 comments = st.text_area(
-                    "Optional notes (included in the audit log)",
+                    "Rejection reason / corrective action (required for rejection; optional for acceptance)",
                     value=existing_comments,
+                    help=(
+                        "Explain why you are rejecting the recommendation and, if possible, "
+                        "what correction should be made instead."
+                    ),
                     key=f"comments_{run_id}_{row.placement_id}",
                 )
             if accept_cell.button(
@@ -392,6 +467,8 @@ else:
             ):
                 if not reviewer_name.strip():
                     st.error("Enter your name above before recording a decision.")
+                elif not comments.strip():
+                    st.error("Enter a rejection reason before recording a rejection.")
                 else:
                     try:
                         record_decision(

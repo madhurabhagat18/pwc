@@ -187,6 +187,23 @@ class CcpClientTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "CCP job ended with status FAILED"):
             self.client.submit_and_wait("master.csv", b"csv", "text/csv")
 
+    def test_failed_job_includes_server_failure_detail(self):
+        self.session.request.side_effect = [
+            response({"job_id": "job-8"}),
+            response({
+                "status": "FAILED",
+                "data": {
+                    "error": {"message": "Input validation failed: missing delivery_source"}
+                },
+            }),
+        ]
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "job-8.*Input validation failed: missing delivery_source",
+        ):
+            self.client.submit_and_wait("master.csv", b"csv", "text/csv")
+
     def test_timeout_preserves_job_id_for_resume(self):
         self.session.request.side_effect = [
             response({"job_id": "job-timeout"}),

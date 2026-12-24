@@ -1,0 +1,12 @@
+id,timestamp,action,run_id,placement_id,actor,category,decision,changed_column,previous_value,new_value,change_status,comments,event_details
+71,2026-12-24T09:29:04.519705+00:00,RUN_IMPORTED,11,,yyyy,,,,,,,,clean=3; mismatched_date=2; overspend=3; total_rows=8; unable_to_determine=1; underspend=2
+72,2026-12-24T09:29:27.712614+00:00,REVIEW_DECISION,11,PL-88402,yyyy,Overspend,ACCEPTED,planned_impressions,900000,800000,Applied,,
+72,2026-12-24T09:29:27.712614+00:00,REVIEW_DECISION,11,PL-88402,yyyy,Overspend,ACCEPTED,planned_spend,6750,6000,Applied,,
+73,2026-12-24T09:30:10.621032+00:00,REVIEW_DECISION,11,PL-88403,yyyy,"Mismatched Date, Underspend",REJECTED,planned_end_date,2026-11-25,2026-11-28,Rejected,The given row is correct ,
+73,2026-12-24T09:30:10.621032+00:00,REVIEW_DECISION,11,PL-88403,yyyy,"Mismatched Date, Underspend",REJECTED,planned_spend,10800,10980,Rejected,The given row is correct ,
+74,2026-12-24T09:30:16.473939+00:00,REVIEW_DECISION,11,PL-88405,yyyy,Overspend,ACCEPTED,planned_impressions,500000,466667,Applied,,
+74,2026-12-24T09:30:16.473939+00:00,REVIEW_DECISION,11,PL-88405,yyyy,Overspend,ACCEPTED,planned_spend,4500,4200,Applied,,
+75,2026-12-24T09:30:20.509260+00:00,REVIEW_DECISION,11,PL-88406,yyyy,"Mismatched Date, Overspend",ACCEPTED,planned_end_date,2026-11-15,2026-11-18,Applied,,
+75,2026-12-24T09:30:20.509260+00:00,REVIEW_DECISION,11,PL-88406,yyyy,"Mismatched Date, Overspend",ACCEPTED,planned_spend,2400,2472,Applied,,
+76,2026-12-24T09:30:22.144771+00:00,REVIEW_DECISION,11,PL-88407,yyyy,"Unable to Determine, Underspend",ACCEPTED,planned_spend,12800,12400,Applied,,
+77,2026-12-24T09:30:24.235589+00:00,FINAL_EXPORT,11,,yyyy,,,,,,,,accepted_rows_applied=4; csv=C:\Users\mbhaga01\OneDrive - dentsu\Attachments\PwC\exports\final_prisma_run_11.csv; xlsx=C:\Users\mbhaga01\OneDrive - dentsu\Attachments\PwC\exports\final_prisma_run_11.xlsx

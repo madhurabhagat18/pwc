@@ -1,0 +1,8 @@
+id,timestamp,action,run_id,placement_id,actor,category,decision,changed_column,previous_value,new_value,change_status,comments,event_details
+42,2026-12-23T07:33:46.536423+00:00,RUN_IMPORTED,6,,iii,,,,,,,,clean=3; mismatched_date=2; overspend=2; total_rows=8; unable_to_determine=1; underspend=0
+43,2026-12-23T07:35:21.258372+00:00,REVIEW_DECISION,6,PL-88402,iii,Overspend,ACCEPTED,planned_spend,6750,6000,Applied,,
+44,2026-12-23T07:35:45.819919+00:00,REVIEW_DECISION,6,PL-88405,iii,Overspend,ACCEPTED,planned_spend,4500,4200,Applied,,
+45,2026-12-23T07:35:49.889378+00:00,REVIEW_DECISION,6,PL-88406,iii,Mismatched Date,ACCEPTED,planned_end_date,2026-11-15,2026-11-18,Applied,,
+46,2026-12-23T07:35:51.331456+00:00,REVIEW_DECISION,6,PL-88407,iii,Unable to Determine,ACCEPTED,,,,,,
+47,2026-12-23T07:36:02.152721+00:00,REVIEW_DECISION,6,PL-88403,iii,Mismatched Date,ACCEPTED,planned_end_date,2026-11-25,2026-11-28,Applied,i dont like it ,
+48,2026-12-23T07:36:05.749620+00:00,FINAL_EXPORT,6,,iii,,,,,,,,accepted_rows_applied=4; csv=C:\Users\mbhaga01\OneDrive - dentsu\Attachments\PwC\exports\final_prisma_run_6.csv; xlsx=C:\Users\mbhaga01\OneDrive - dentsu\Attachments\PwC\exports\final_prisma_run_6.xlsx

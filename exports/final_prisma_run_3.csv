@@ -1,9 +1,0 @@
-client_id,client_name,billing_month,io_id,io_name,mos_id,mos_month,placement_id,placement_name,channel_platform,planned_start_date,planned_end_date,planned_impressions,planned_clicks,planned_spend,currency,rate_type,unit_rate
-ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-101,Q4 Brand Awareness - Video & Display,MOS-2026-11-01,2026-11,PL-88401,YouTube Bumper 6s - Awareness,DV360,2026-11-01,2026-11-30,1500000,7500,18000.0,USD,CPM,12.0
-ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-101,Q4 Brand Awareness - Video & Display,MOS-2026-11-02,2026-11,PL-88402,Display 300x250 - Retargeting,DV360,2026-11-01,2026-11-30,800000,4500,6000.0,USD,CPM,7.5
-ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-102,Always-On Performance & Tracking,MOS-2026-11-03,2026-11,PL-88403,Display 728x90 - Prospecting,DV360,2026-11-05,2026-11-25,1200000,9600,10800.0,USD,CPM,9.0
-ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-102,Always-On Performance & Tracking,MOS-2026-11-04,2026-11,PL-88404,In-Stream Video 15s - Launch,CM360,2026-11-01,2026-11-20,600000,3000,9000.0,USD,CPM,15.0
-ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-103,Regional Promo Push,MOS-2026-11-05,2026-11,PL-88405,Native Feed - High Intent,DV360,2026-11-10,2026-11-30,466667,4000,4200.0,EUR,CPM,9.0
-ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-103,Regional Promo Push,MOS-2026-11-06,2026-11,PL-88406,Display 160x600 - Brand Lift,CM360,2026-11-01,2026-11-18,400000,1200,2400.0,USD,CPM,6.0
-ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-104,Holiday Early Access,MOS-2026-11-07,2026-11,PL-88407,Video Pre-Roll 30s - Core,DV360,2026-11-15,2026-11-30,800000,6400,12800.0,USD,CPM,16.0
-ACCT-PWC-001,Apex Consumer Goods,2026-11,IO-2026-104,Holiday Early Access,MOS-2026-11-08,2026-11,PL-88408,Display 320x50 - Mobile Web,CM360,2026-11-01,2026-11-30,750000,2250,3750.0,USD,CPM,5.0
